@@ -311,6 +311,24 @@ static const ColorSpace COLOR_SPACES[COLOR_SPACE_TYPE_COUNT] =
     COLOR_SPACE_ACESCG
 };
 
+//Before we were indexing directly into COLOR_SPACES array. This seems to break in newer versions of DXC, so we switched to scalar branching instead.
+ColorSpace GetColorSpace(uint type)
+{
+    switch (type)
+    {
+    case COLOR_SPACE_TYPE_SRGB:
+        return COLOR_SPACE_SRGB;
+    case COLOR_SPACE_TYPE_BT709:
+        return COLOR_SPACE_BT709;
+    case COLOR_SPACE_TYPE_BT2020:
+        return COLOR_SPACE_BT2020;
+    case COLOR_SPACE_TYPE_ACESCG:
+        return COLOR_SPACE_ACESCG;
+    default:
+            return (ColorSpace)0;
+    }
+}
+
 float3 EncodeColor(in float3 linearRgb, in TransferFunction transferFunction)
 {
     return float3(transferFunction.Encode(linearRgb.x), transferFunction.Encode(linearRgb.y), transferFunction.Encode(linearRgb.z));

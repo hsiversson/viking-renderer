@@ -96,37 +96,79 @@ namespace vkr::Editor
 		sdrPsoDesc.Default.m_PrimitiveType = Render::PRIMITIVE_TYPE_TRIANGLE;
 		m_SdrShader = device->CreatePipelineState(sdrPsoDesc);
 
-		// Init font texture
+		return true;
+	}
+
+	void Renderer::DestroyTexture(ImTextureData* texture)
+	{
+		Render::TextureView* view = reinterpret_cast<Render::TextureView*>(texture->BackendUserData);
+		if (view)
 		{
-			ImGuiIO& io = ImGui::GetIO();
+			// Keep alive until in-flight render tasks can no longer reference it
+			m_RetiredTextures.push_back({ m_TextureViews[view], m_FrameIndex + m_RenderData.size() + 1 });
+			m_TextureViews.erase(view);
+			texture->BackendUserData = nullptr;
+		}
+	}
 
-			uint8_t* pixels = nullptr;
-			int width = 0;
-			int height = 0;
-			int bytesPerPixel = 0;
-			io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height, &bytesPerPixel);
+	void Renderer::UpdateTextures(ImDrawData* drawData)
+	{
+		Render::Device* device = Render::GetDevice();
 
-			Render::TextureData::Subresource fontData0 = {};
-			fontData0.m_RowPitch = width * bytesPerPixel;
-			fontData0.m_SlicePitch = fontData0.m_RowPitch * height;
-			fontData0.m_Data.resize(fontData0.m_SlicePitch);
-			memcpy(fontData0.m_Data.data(), pixels, fontData0.m_SlicePitch);
+		for (ImTextureData* texture : *drawData->Textures)
+		{
+			switch (texture->Status)
+			{
+			case ImTextureStatus_WantCreate:
+			case ImTextureStatus_WantUpdates:
+			{
+				IM_ASSERT(texture->Format == ImTextureFormat_RGBA32);
 
-			Render::TextureData fontData = {};
-			fontData.m_Subresources.push_back(fontData0);
+				// Recreate the whole texture from the CPU copy. Atlas updates are infrequent.
+				DestroyTexture(texture);
 
-			Render::TextureDesc fontTextureDesc = {};
-			fontTextureDesc.m_Dimension = Render::ResourceDimension::Texture2D;
-			fontTextureDesc.m_Format = Render::Format::FORMAT_RGBA8_UNORM;
-			fontTextureDesc.m_Size = Vector3u(width, height, 1);
-			fontTextureDesc.m_MipLevels = 1;
-			Ref<Render::Texture> fontTexture = device->CreateTexture(fontTextureDesc, &fontData);
-			m_FontTexture = device->CreateTextureView({}, fontTexture);
+				const int width = texture->Width;
+				const int height = texture->Height;
+				const int bytesPerPixel = texture->BytesPerPixel;
 
-			io.Fonts->SetTexID((ImTextureID)m_FontTexture.get());
+				Render::TextureData::Subresource subresource = {};
+				subresource.m_RowPitch = width * bytesPerPixel;
+				subresource.m_SlicePitch = subresource.m_RowPitch * height;
+				subresource.m_Data.resize(subresource.m_SlicePitch);
+				memcpy(subresource.m_Data.data(), texture->GetPixels(), subresource.m_SlicePitch);
+
+				Render::TextureData textureData = {};
+				textureData.m_Subresources.push_back(subresource);
+
+				Render::TextureDesc textureDesc = {};
+				textureDesc.m_Dimension = Render::ResourceDimension::Texture2D;
+				textureDesc.m_Format = Render::Format::FORMAT_RGBA8_UNORM;
+				textureDesc.m_Size = Vector3u(width, height, 1);
+				textureDesc.m_MipLevels = 1;
+				Ref<Render::Texture> gpuTexture = device->CreateTexture(textureDesc, &textureData);
+				Ref<Render::TextureView> view = device->CreateTextureView({}, gpuTexture);
+
+				m_TextureViews[view.get()] = view;
+				texture->BackendUserData = view.get();
+				texture->SetTexID((ImTextureID)view.get());
+				texture->SetStatus(ImTextureStatus_OK);
+				break;
+			}
+			case ImTextureStatus_WantDestroy:
+				if (texture->UnusedFrames >= (int)m_RenderData.size() + 1)
+				{
+					DestroyTexture(texture);
+					texture->SetTexID(ImTextureID_Invalid);
+					texture->SetStatus(ImTextureStatus_Destroyed);
+				}
+				break;
+			default:
+				break;
+			}
 		}
 
-		return true;
+		++m_FrameIndex;
+		std::erase_if(m_RetiredTextures, [this](const RetiredTexture& retired) { return retired.m_RetireFrame <= m_FrameIndex; });
 	}
 
 	void Renderer::Render()
@@ -142,6 +184,7 @@ namespace vkr::Editor
 
 		// Copy imgui render data
 		ImDrawData* drawData = ImGui::GetDrawData();
+		UpdateTextures(drawData);
 		prepareData.m_DrawLists.reserve(drawData->CmdListsCount);
 		for (int32_t i = 0; i < drawData->CmdListsCount; ++i)
 		{
@@ -222,7 +265,7 @@ namespace vkr::Editor
 				constants.VertexOffset.x = -1.0f - clipOffset.x * constants.VertexScale.x;
 				constants.VertexOffset.y = 1.0f - clipOffset.y * constants.VertexScale.y;
 
-				Render::TextureView* texture = reinterpret_cast<Render::TextureView*>(cmd.TextureId);
+				Render::TextureView* texture = reinterpret_cast<Render::TextureView*>(cmd.GetTexID());
 				constants.TextureDescriptorIndex = texture->GetIndex();
 
 				ctx->BindLocalConstantBuffer(sizeof(constants), &constants, 0);

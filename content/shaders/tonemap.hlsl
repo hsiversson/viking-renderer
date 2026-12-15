@@ -65,8 +65,8 @@ void Main(uint3 dispatchThreadId : SV_DispatchThreadID)
     float exposure = exposureTexture.Load(int3(0,0,0));
     float3 linearRgb = target[pixel].rgb * exposure;
     
-    const ColorSpace sourceColorSpace = COLOR_SPACES[Constants.SourceColorSpace];
-    const ColorSpace targetColorSpace = COLOR_SPACES[Constants.TargetColorSpace];
+    const ColorSpace sourceColorSpace = GetColorSpace(Constants.SourceColorSpace);
+    const ColorSpace targetColorSpace = GetColorSpace(Constants.TargetColorSpace);
     
     // transform to target color space
     linearRgb = TransformColor(linearRgb, sourceColorSpace, targetColorSpace);

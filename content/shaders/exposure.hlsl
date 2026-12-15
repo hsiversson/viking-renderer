@@ -40,7 +40,7 @@ void BuildHistogram(uint3 dtid : SV_DispatchThreadID)
     Texture2D<float4> Scene = ResourceDescriptorHeap[Constants.SceneColorDescriptorIndex];
     float3 sceneRGB = Scene.Load(int3(pixel, 0));
     
-    float luma = GetLuminance(sceneRGB, COLOR_SPACES[Constants.SceneColorSpace]);
+    float luma = GetLuminance(sceneRGB, GetColorSpace(Constants.SceneColorSpace));
     luma = max(luma, 1e-6);
 
     float logLuma = log2(luma);

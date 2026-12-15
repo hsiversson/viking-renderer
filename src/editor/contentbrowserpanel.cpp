@@ -121,9 +121,7 @@ namespace vkr::Editor
 			currentEntry = currentEntry->m_Parent;
 		}
 
-		ImFont font = *ImGui::GetFont();
-		font.Scale = 1.25f;
-		ImGui::PushFont(&font);
+		ImGui::PushFont(ImGui::GetFont(), ImGui::GetFontSize() * 1.25f);
 
 		const float originalCursorPosY = ImGui::GetCursorPosY();
 		for (int32_t i = folders.size() - 1; i >= 0; --i)
@@ -183,7 +181,7 @@ namespace vkr::Editor
 	void ContentBrowserPanel::DrawDirectoryTreeNode(const DirectoryEntry& entry, ContentDirectory contentDirectory)
 	{
 		Icons* icons = Editor::Manager::Get()->GetIcons();
-		float fontSize = ImGui::GetFont()->FontSize;
+		float fontSize = ImGui::GetFontSize();
 		ImGui::Image((ImTextureID)icons->GetIcon(EDITOR_ICON_FOLDER).m_Texture.get(), ImVec2(fontSize, fontSize));
 		ImGui::SameLine();
 

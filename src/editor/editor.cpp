@@ -139,6 +139,7 @@ namespace vkr::Editor
 		io.BackendRendererName = "VikingRenderer";
 		io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 		io.BackendFlags |= ImGuiBackendFlags_RendererHasViewports;
+		io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
 		const Vector2f& windowDpi = window->GetDpiScale();
 		io.Fonts->AddFontFromFileTTF(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "fonts/cascadia-code/CascadiaMono.ttf").string().c_str(), 14.0f * windowDpi.x);
@@ -563,9 +564,9 @@ namespace vkr::Editor
 		// Tabs
 		style.Colors[ImGuiCol_Tab] = ImGui::ColorConvertU32ToFloat4(titlebar);
 		style.Colors[ImGuiCol_TabHovered] = ImColor(255, 225, 135, 30);
-		style.Colors[ImGuiCol_TabActive] = ImColor(255, 225, 135, 60);
-		style.Colors[ImGuiCol_TabUnfocused] = ImGui::ColorConvertU32ToFloat4(titlebar);
-		style.Colors[ImGuiCol_TabUnfocusedActive] = style.Colors[ImGuiCol_TabHovered];
+		style.Colors[ImGuiCol_TabSelected] = ImColor(255, 225, 135, 60);
+		style.Colors[ImGuiCol_TabDimmed] = ImGui::ColorConvertU32ToFloat4(titlebar);
+		style.Colors[ImGuiCol_TabDimmedSelected] = style.Colors[ImGuiCol_TabHovered];
 
 		// Title
 		style.Colors[ImGuiCol_TitleBg] = ImGui::ColorConvertU32ToFloat4(titlebar);

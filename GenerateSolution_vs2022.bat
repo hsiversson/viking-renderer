@@ -5,29 +5,22 @@ for /f "usebackq tokens=*" %%i in (`tools\vswhere.exe -latest -property installa
 call "%VS_INSTALL_DIR%\VC\Auxiliary\Build\vcvarsall.bat" x64
 
 :: INSTALL VCPKG
+:: Pinned vcpkg commit so every machine gets the same package versions.
+:: To update dependencies, change this hash, then re-run this script.
+set "VCPKG_COMMIT=d07e37a8b507a250a09696253b41e1a82df0240e"
 if not exist "vcpkg" (
     git clone https://github.com/microsoft/vcpkg.git
 	cd vcpkg
 	git remote set-url origin https://github.com/microsoft/vcpkg.git
-	call bootstrap-vcpkg.bat
-	cd ..
 ) else (
 	cd vcpkg
-	git pull
-	call bootstrap-vcpkg.bat
-	cd ..
+	git fetch origin
 )
-:: INSTALL_DEPENDENCIES
-vcpkg\vcpkg.exe install directx-headers
-vcpkg\vcpkg.exe install directx12-agility
-vcpkg\vcpkg.exe install directx-dxc
-vcpkg\vcpkg.exe install directxtex
-vcpkg\vcpkg.exe install winpixevent
-vcpkg\vcpkg.exe install cgltf
-vcpkg\vcpkg.exe install nlohmann-json
-vcpkg\vcpkg.exe install imgui[core,docking-experimental]
-vcpkg\vcpkg.exe install imguizmo
-vcpkg\vcpkg.exe install entt
+git checkout %VCPKG_COMMIT%
+if errorlevel 1 goto ERROR_END
+call bootstrap-vcpkg.bat
+cd ..
+:: Dependencies are declared in vcpkg.json (manifest mode) and installed during the CMake configure step.
 if errorlevel 1 goto ERROR_END
 
 :: CMAKE BUILD
@@ -35,7 +28,7 @@ if not exist "build" (
     mkdir build
 )
 
-cmake -G "Visual Studio 17 2022" -A x64 -B build -S . -DCMAKE_TOOLCHAIN_FILE=./vcpkg/scripts/buildsystems/vcpkg.cmake
+-DCMAKE_TOOLCHAIN_FILE=%~dp0vcpkg/
 if errorlevel 1 goto ERROR_END
 
 goto SUCCESS_END

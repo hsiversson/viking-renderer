@@ -10,6 +10,8 @@ namespace vkr::Render
 }
 
 struct ImDrawList;
+struct ImDrawData;
+struct ImTextureData;
 namespace vkr::Editor
 {
 	class Renderer
@@ -24,11 +26,21 @@ namespace vkr::Editor
 
 	private:
 		void RenderTask(const uint32_t renderDataIndex);
+		void UpdateTextures(ImDrawData* drawData);
+		void DestroyTexture(ImTextureData* texture);
 
 	private:
 		Ref<Render::PipelineState> m_SdrShader;
 		Ref<Render::PipelineState> m_HdrShader;
-		Ref<Render::TextureView> m_FontTexture;
+
+		struct RetiredTexture
+		{
+			Ref<Render::TextureView> m_View;
+			uint64_t m_RetireFrame;
+		};
+		std::vector<RetiredTexture> m_RetiredTextures;
+		std::unordered_map<Render::TextureView*, Ref<Render::TextureView>> m_TextureViews;
+		uint64_t m_FrameIndex = 0;
 
 		struct ImGuiVertex
 		{
