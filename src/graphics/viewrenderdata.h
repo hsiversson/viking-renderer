@@ -150,12 +150,13 @@ namespace vkr::Graphics
 	struct TerrainData
 	{
 		bool TerrainPresent = false;
+		float TerrainHeightScale = 100.0f;
+		float TerrainHeightOffset = 0.0f;
 		Ref<Render::Buffer> TerrainVB;
 		Ref<Render::BufferView> TerrainVBView;
+		Ref<Render::BufferView> TerrainVBRWView;
 		Ref<Render::Buffer> TerrainIB;
 		Ref<Render::BufferView> TerrainIBView;
-		Ref<Render::Buffer> TerrainIndirectArgsBuffer;
-		Ref<Render::BufferView> TerrainIndirectArgsView;
 		Ref<Render::BLAS> TerrainBLAS;
 		Ref<Render::Texture> TerrainHeightmap;
 		Ref<Render::TextureView> TerrainHeightmapView;

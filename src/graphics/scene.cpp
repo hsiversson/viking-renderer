@@ -92,6 +92,7 @@ namespace vkr::Graphics
 				{
 					VKR_ASSERT(!m_Terrain, "Only one terrain allowed!!");
 					Ref<TerrainSceneObject> terrain = MakeRef<TerrainSceneObject>(action.m_Terrain);
+					m_Terrain = terrain;
 					terrain->GatherMaterials(addedMaterials);
 				}
 				break;

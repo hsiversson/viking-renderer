@@ -100,7 +100,7 @@ namespace vkr::Graphics
 		return m_IndexBufferView;
 	}
 
-	const Ref<BLAS>& Mesh::GetBLAS() const
+	const Ref<Render::BLAS>& Mesh::GetBLAS() const
 	{
 		return m_BLAS;
 	}

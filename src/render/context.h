@@ -215,7 +215,7 @@ namespace vkr::Render
 			std::vector<uint32_t> m_VertexBufferSizes;
 			std::vector<uint32_t> m_VertexBufferStrides;
 
-			Buffer* m_IndexBuffer;
+			Buffer* m_IndexBuffer = nullptr;
 			uint64_t m_IndexBufferOffset = 0;
 			uint32_t m_IndexBufferSize = 0;
 			Format m_IndexBufferFormat = FORMAT_UNKNOWN;
@@ -223,15 +223,15 @@ namespace vkr::Render
 			RootSignature* m_RootSignature = nullptr;
 			PipelineState* m_PipelineState = nullptr;
 			
-			std::array<Buffer*, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantBuffers;
-			std::array<uint64_t, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantBufferOffsets;
-			std::array<bool, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantsDirty;
+			std::array<Buffer*, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantBuffers = {};
+			std::array<uint64_t, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantBufferOffsets = {};
+			std::array<bool, MAX_NUM_LOCAL_CONSTANT_BUFFERS> m_LocalConstantsDirty = {};
 
-			std::array<Buffer*, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantBuffers;
-			std::array<uint64_t, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantBufferOffsets;
-			std::array<bool, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantsDirty;
+			std::array<Buffer*, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantBuffers = {};
+			std::array<uint64_t, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantBufferOffsets = {};
+			std::array<bool, GLOBAL_CONSTANT_BUFFER_COUNT> m_GlobalConstantsDirty = {};
 
-			std::array<RenderTargetView*, MAX_NUM_RENDER_TARGETS> m_RenderTargets;
+			std::array<RenderTargetView*, MAX_NUM_RENDER_TARGETS> m_RenderTargets = {};
 			DepthStencilView* m_DepthStencil = nullptr;
 
 			uint64_t m_TopologyDirty : 1;

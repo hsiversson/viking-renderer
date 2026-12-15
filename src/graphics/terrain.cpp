@@ -5,6 +5,164 @@
 
 namespace vkr::Graphics
 {
+	bool Terrain::Init()
+	{
+		Render::Device* device = Render::GetDevice();
+
+		// Position must be first since the BLAS reads positions at offset 0 with the vertex stride.
+		// The terrain compute shader hardcodes this layout (position 0, normal 12, tangent 24, uv 40).
+		m_VertexLayout = {};
+		m_VertexLayout.InsertAttribute(Render::VertexAttribute::TYPE_POSITION, Render::FORMAT_RGB32_FLOAT);
+		m_VertexLayout.InsertAttribute(Render::VertexAttribute::TYPE_NORMAL, Render::FORMAT_RGB32_FLOAT);
+		m_VertexLayout.InsertAttribute(Render::VertexAttribute::TYPE_TANGENT, Render::FORMAT_RGBA32_FLOAT);
+		m_VertexLayout.InsertAttribute(Render::VertexAttribute::TYPE_UV, Render::FORMAT_RG32_FLOAT);
+
+		// Procedural heightmap for now
+		{
+			constexpr uint32_t heightmapSize = 512;
+			std::vector<float> heights(heightmapSize * heightmapSize);
+			for (uint32_t y = 0; y < heightmapSize; ++y)
+			{
+				for (uint32_t x = 0; x < heightmapSize; ++x)
+				{
+					const float fx = float(x) / heightmapSize * 6.2831853f;
+					const float fy = float(y) / heightmapSize * 6.2831853f;
+					heights[y * heightmapSize + x] = 0.5f + 0.25f * sinf(fx * 2.0f) * cosf(fy * 3.0f) + 0.15f * sinf(fx * 7.0f + fy * 5.0f) + 0.05f * sinf(fx * 19.0f) * sinf(fy * 23.0f);
+				}
+			}
+
+			Render::TextureDesc heightmapDesc;
+			heightmapDesc.m_Size = Vector3u(heightmapSize, heightmapSize, 1);
+			heightmapDesc.m_MipLevels = 1;
+			heightmapDesc.m_Format = Render::FORMAT_R32_FLOAT;
+			heightmapDesc.m_Name = "Terrain Heightmap";
+
+			Render::TextureData heightmapData;
+			Render::TextureData::Subresource& subresource = heightmapData.m_Subresources.emplace_back();
+			subresource.m_RowPitch = heightmapSize * sizeof(float);
+			subresource.m_SlicePitch = subresource.m_RowPitch * heightmapSize;
+			subresource.m_Data.resize(subresource.m_SlicePitch);
+			memcpy(subresource.m_Data.data(), heights.data(), subresource.m_SlicePitch);
+
+			m_Heightmap = device->CreateTexture(heightmapDesc, &heightmapData);
+			if (!m_Heightmap)
+				return false;
+			m_HeightmapView = device->CreateTextureView(Render::TextureViewDesc{}, m_Heightmap);
+		}
+
+		// Fixed topology index buffer
+		{
+			std::vector<uint32_t> indices;
+			indices.reserve((GRID_RESOLUTION - 1) * (GRID_RESOLUTION - 1) * 6);
+			for (uint32_t y = 0; y < GRID_RESOLUTION - 1; ++y)
+			{
+				for (uint32_t x = 0; x < GRID_RESOLUTION - 1; ++x)
+				{
+					const uint32_t i0 = y * GRID_RESOLUTION + x;
+					const uint32_t i1 = i0 + 1;
+					const uint32_t i2 = i0 + GRID_RESOLUTION;
+					const uint32_t i3 = i2 + 1;
+					indices.push_back(i0);
+					indices.push_back(i2);
+					indices.push_back(i1);
+					indices.push_back(i1);
+					indices.push_back(i2);
+					indices.push_back(i3);
+				}
+			}
+
+			Render::BufferDesc indexBufferDesc;
+			indexBufferDesc.m_ElementSize = sizeof(uint32_t);
+			indexBufferDesc.m_ElementCount = uint32_t(indices.size());
+			indexBufferDesc.m_Format = Render::FORMAT_R32_UINT;
+			indexBufferDesc.m_CpuWritable = true;
+			indexBufferDesc.m_Name = "Terrain Index Buffer";
+			m_IndexBuffer = device->CreateBuffer(indexBufferDesc, uint32_t(indices.size() * sizeof(uint32_t)), indices.data());
+			if (!m_IndexBuffer)
+				return false;
+
+			Render::BufferViewDesc indexViewDesc;
+			indexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW;
+			indexViewDesc.m_ElementCount = uint32_t(indices.size() * sizeof(uint32_t));
+			indexViewDesc.m_ElementSize = 1;
+			indexViewDesc.m_Format = Render::FORMAT_UNKNOWN;
+			m_IndexBufferView = device->CreateBufferView(indexViewDesc, m_IndexBuffer);
+		}
+
+		// Vertex buffer, written every frame by the compute shader
+		{
+			const uint32_t stride = m_VertexLayout.GetStride();
+			const uint32_t numVertices = GRID_RESOLUTION * GRID_RESOLUTION;
+
+			Render::BufferDesc vertexBufferDesc;
+			vertexBufferDesc.m_ElementSize = stride;
+			vertexBufferDesc.m_ElementCount = numVertices;
+			vertexBufferDesc.m_Writable = true;
+			vertexBufferDesc.m_Name = "Terrain Vertex Buffer";
+			m_VertexBuffer = device->CreateBuffer(vertexBufferDesc);
+			if (!m_VertexBuffer)
+				return false;
+
+			Render::BufferViewDesc vertexViewDesc;
+			vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW;
+			vertexViewDesc.m_ElementCount = numVertices * stride;
+			vertexViewDesc.m_ElementSize = 1;
+			vertexViewDesc.m_Format = Render::FORMAT_UNKNOWN;
+			m_VertexBufferView = device->CreateBufferView(vertexViewDesc, m_VertexBuffer);
+
+			vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW_RW;
+			m_VertexBufferRWView = device->CreateBufferView(vertexViewDesc, m_VertexBuffer);
+		}
+
+		m_BLAS = MakeRef<Render::BLAS>();
+
+		// Material
+		{
+			Ref<Render::Texture> baseColor = device->LoadTexture(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "textures/terrain/T_sfjmafua_2K_B.png"));
+			Ref<Render::Texture> normal = device->LoadTexture(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "textures/terrain/T_sfjmafua_2K_N.png"));
+			Ref<Render::Texture> orm = device->LoadTexture(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "textures/terrain/T_sfjmafua_2K_ORM.png"));
+			if (!baseColor || !normal || !orm)
+				return false;
+
+			// No emission
+			Render::TextureDesc blackDesc;
+			blackDesc.m_MipLevels = 1;
+			blackDesc.m_Format = Render::FORMAT_RGBA8_UNORM;
+			blackDesc.m_Name = "Terrain Black";
+			Render::TextureData blackData;
+			Render::TextureData::Subresource& blackSub = blackData.m_Subresources.emplace_back();
+			blackSub.m_RowPitch = 4;
+			blackSub.m_SlicePitch = 4;
+			blackSub.m_Data = { 0, 0, 0, 255 };
+			Ref<Render::Texture> black = device->CreateTexture(blackDesc, &blackData);
+			if (!black)
+				return false;
+
+			MaterialDesc materialDesc = {};
+			const auto AddTexture = [&](const char* paramName, const Ref<Render::Texture>& texture)
+			{
+				std::pair<MaterialParameterDesc, MaterialParameterValue> param;
+				param.first = { paramName, MaterialParameterType::Texture };
+				param.second = device->CreateTextureView(Render::TextureViewDesc{}, texture);
+				materialDesc.m_Parameters.push_back(param);
+			};
+			AddTexture("albedoTexture", baseColor);
+			AddTexture("normalTexture", normal);
+			AddTexture("materialTexture", orm);
+			AddTexture("emissiveTexture", black);
+			materialDesc.m_WriteVelocity = false;
+			materialDesc.m_TwoSided = true;
+			materialDesc.m_FrontCounterClockwise = false;
+
+			Ref<Material> material = MakeRef<Material>();
+			if (!material->Init(m_VertexLayout, materialDesc))
+				return false;
+			m_TerrainMaterial = MakeRef<MaterialInstance>(material);
+		}
+
+		return true;
+	}
+
 	bool TerrainRenderer::Init()
 	{
 		Render::Device* device = Render::GetDevice();
@@ -16,89 +174,77 @@ namespace vkr::Graphics
 
 		return true;
 	}
+
 	void TerrainRenderer::GenerateClipmapMesh(View* view)
 	{
 		ViewRenderData& renderData = view->GetMutableRenderData();
-		ViewRenderTargets& renderTargets = view->GetRenderTargets();
 		Render::Context* ctx = Render::Context::GetCurrentContext();
 
-		ctx->ClearStateCache(); //Maybe we should do this somewhere else 
-
-		//Issue a pass to regenerate the verts and indices of the terrain clipmap on the currently used mesh
+		ctx->ClearStateCache();
 
 		VKR_CONTEXT_EVENT_FUNCTION(ctx);
 
 		{
-			std::vector<Render::BufferBarrierDesc> barriers;
-			{
-				//Transition terrain VB, IB and indirect args buffer to be writable by the compute shader
-				Render::BufferBarrierDesc barrierDesc;
-				barrierDesc.m_Buffer = renderData.m_TerrainData.TerrainVB.get();
-				barrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
-				barrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_WRITE_RESOURCE;
-				barriers.push_back(barrierDesc);
-
-				barrierDesc.m_Buffer = renderData.m_TerrainData.TerrainIB.get();
-				barriers.push_back(barrierDesc);
-
-				barrierDesc.m_Buffer = renderData.m_TerrainData.TerrainIndirectArgsBuffer.get();
-				barriers.push_back(barrierDesc);
-			}
-			ctx->BufferBarrier(barriers.size(), barriers.data());
+			Render::BufferBarrierDesc barrierDesc;
+			barrierDesc.m_Buffer = renderData.m_TerrainData.TerrainVB.get();
+			barrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
+			barrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_WRITE_RESOURCE;
+			ctx->BufferBarrier(barrierDesc);
 		}
 
 		{
-			std::vector<Render::TextureBarrierDesc> barriers;
-			{
-				//Transition heightmap to read
-				Render::TextureBarrierDesc barrierDesc;
-				barrierDesc.m_Texture = renderData.m_TerrainData.TerrainHeightmap.get();
-				barrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
-				barrierDesc.m_TargetLayout = Render::RESOURCE_STATE_LAYOUT_READ;
-				barrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_RESOURCE;
-				barriers.push_back(barrierDesc);
-			}
-			ctx->TextureBarrier(barriers.size(), barriers.data());
+			Render::TextureBarrierDesc barrierDesc;
+			barrierDesc.m_Texture = renderData.m_TerrainData.TerrainHeightmap.get();
+			barrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
+			barrierDesc.m_TargetLayout = Render::RESOURCE_STATE_LAYOUT_READ;
+			barrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_RESOURCE;
+			ctx->TextureBarrier(1, &barrierDesc);
 		}
 
 		ctx->BindPipelineState(m_ClipmapMeshPSO.get());
 
-		struct ClipmapLevelInfo
+		struct TerrainClipmapGenConstantData
 		{
-			Vector4f HeightmapUVBounds;
-		};
-
-		struct alignas(16) TerrainClipmapGenConstantData
-		{
-			ClipmapLevelInfo clipmapInfo;
 			uint32_t heightmapTextureDescriptorIndex;
 			uint32_t vertexBufferDescriptorIndex;
-			uint32_t indexBufferDescriptorIndex;
-			uint32_t indirectArgsBufferDescriptorIndex;
-			uint32_t terrainMeshCountersBufferDescriptorIndex;
-			uint32_t _pad[3];
+			uint32_t gridResolution;
+			uint32_t vertexStride;
+			float cellSize;
+			float heightScale;
+			float heightmapWorldSize;
+			float heightOffset;
+			Vector2f gridCenter;
+			Vector2f _pad2;
 		};
 
-		Render::GetDevice()->GetTempBuffer
+		// The grid follows the camera, snapped to the vertex spacing so vertices stay aligned to the virtual grid
+		const float cameraX = renderData.m_CameraData.CameraWorldMatrix[9];
+		const float cameraZ = renderData.m_CameraData.CameraWorldMatrix[11];
 
-		TerrainClipmapGenConstantData constantData;
-		constantData.clipmapInfo.HeightmapBounds = 
+		TerrainClipmapGenConstantData constantData = {};
 		constantData.heightmapTextureDescriptorIndex = renderData.m_TerrainData.TerrainHeightmapView->GetIndex();
-		constantData.vertexBufferDescriptorIndex = renderData.m_TerrainData.TerrainVBView->GetIndex();
-		constantData.indexBufferDescriptorIndex = renderData.m_TerrainData.TerrainIBView->GetIndex();
-		constantData.indirectArgsBufferDescriptorIndex = renderData.m_TerrainData.TerrainIndirectArgsView->GetIndex();
-		constantData.terrainMeshCountersBufferDescriptorIndex = renderData.m_TerrainData.
+		constantData.vertexBufferDescriptorIndex = renderData.m_TerrainData.TerrainVBRWView->GetIndex();
+		constantData.gridResolution = Terrain::GRID_RESOLUTION;
+		constantData.vertexStride = renderData.m_TerrainData.TerrainVB->GetDesc().m_ElementSize;
+		constantData.cellSize = Terrain::CELL_SIZE;
+		constantData.heightScale = renderData.m_TerrainData.TerrainHeightScale;
+		constantData.heightOffset = renderData.m_TerrainData.TerrainHeightOffset;
+		constantData.heightmapWorldSize = Terrain::HEIGHTMAP_WORLD_SIZE;
+		constantData.gridCenter = Vector2f(floorf(cameraX / Terrain::CELL_SIZE) * Terrain::CELL_SIZE, floorf(cameraZ / Terrain::CELL_SIZE) * Terrain::CELL_SIZE);
 
 		ctx->BindLocalConstantBuffer(sizeof(TerrainClipmapGenConstantData), &constantData, 0);
 
-		static constexpr uint32_t NUM_THREADS_CLIPMAP = 64;
+		ctx->DispatchThreads(Vector3u(Terrain::GRID_RESOLUTION, Terrain::GRID_RESOLUTION, 1));
 
-		ctx->DispatchThreads(Vector3u(NUM_THREADS_CLIPMAP, NUM_THREADS_CLIPMAP, 1));
+		{
+			Render::BufferBarrierDesc barrierDesc;
+			barrierDesc.m_Buffer = renderData.m_TerrainData.TerrainVB.get();
+			barrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_ALL;
+			barrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_RESOURCE;
+			ctx->BufferBarrier(barrierDesc);
+		}
 
-		//Add an extra pass to write the indirect args buffer for the terrain
-
-
-		//Mark terrain BLAS for update, since the terrain vertices will be regenerated on the GPU, we need to update the BLAS with the new vertex buffer after that
+		//The BLAS is rebuilt from the new vertices once this compute work is done
 		Render::RaytracingGeometryDesc terrainGeomDesc = { renderData.m_TerrainData.TerrainVB, renderData.m_TerrainData.TerrainIB };
 		renderData.m_BLASUpdateQueue.push_back(MakeRef<Graphics::BLASUpdateRequest>(Graphics::BLASUpdateRequest{ renderData.m_TerrainData.TerrainBLAS, terrainGeomDesc }));
 	}
@@ -114,37 +260,35 @@ namespace vkr::Graphics
 		InstanceData data;
 		data.m_Transform = Mat44::Identity();
 		data.m_PrevTransform = Mat44::Identity();
-		data.m_MaterialID = m_Terrain->m_TerrainMaterial->GatherMaterialData(renderData.m_MaterialDataBuffer); //TODO
+		data.m_MaterialID = m_Terrain->m_TerrainMaterial->GatherMaterialData(renderData.m_MaterialDataBuffer);
 		//Fill up instance data with RT specific info
-		data.m_VertexBufferDescriptorIndex = m_Terrain->m_VertexBufferViews[m_Terrain->m_CurrentMesh]->GetIndex();
+		data.m_VertexBufferDescriptorIndex = m_Terrain->m_VertexBufferView->GetIndex();
 		data.m_VertexStride = m_Terrain->m_VertexLayout.GetStride();
 		data.m_VertexPositionByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_POSITION, 0);
 		data.m_VertexNormalByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_NORMAL, 0);
 		data.m_VertexTangentByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_TANGENT, 0);
 		data.m_VertexUVByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_UV, 0);
-		data.m_IndexBufferDescriptorIndex = m_Terrain->m_IndexBufferViews[m_Terrain->m_CurrentMesh]->GetIndex();
-		data.m_IndexStride = GetFormatBytesPerPixel(m_Terrain->m_IndexBuffers[m_Terrain->m_CurrentMesh]->GetDesc().m_Format);
+		data.m_IndexBufferDescriptorIndex = m_Terrain->m_IndexBufferView->GetIndex();
+		data.m_IndexStride = GetFormatBytesPerPixel(m_Terrain->m_IndexBuffer->GetDesc().m_Format);
 		uint8_t* genericdata = (uint8_t*)&data;
 		//Serialize instance data into byte buffer
 		obj.m_InstanceDataIndex = renderData.m_InstanceData.size();
 		renderData.m_InstanceData.insert(renderData.m_InstanceData.end(), genericdata, genericdata + sizeof(InstanceData));
 		//======================================
 		renderData.m_TotalInstanceCount++;
-		obj.m_VB = m_Terrain->m_VertexBuffers[m_Terrain->m_CurrentMesh];
-		obj.m_IB = m_Terrain->m_IndexBuffers[m_Terrain->m_CurrentMesh];
+		obj.m_VB = m_Terrain->m_VertexBuffer;
+		obj.m_IB = m_Terrain->m_IndexBuffer;
 		obj.m_Topology = Render::PrimitiveTopology::PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 		obj.m_VertexLayout = m_Terrain->m_VertexLayout;
 		obj.m_Material = m_Terrain->m_TerrainMaterial.get();
 		renderData.m_VisibleMeshes.push_back(obj);
 
 		Render::RaytracingInstanceDesc rtInstanceDesc = {};
-		rtInstanceDesc.m_BLAS = m_Terrain->m_BLAS[m_Terrain->m_CurrentMesh];
+		rtInstanceDesc.m_BLAS = m_Terrain->m_BLAS;
 		rtInstanceDesc.m_InstanceId = obj.m_InstanceDataIndex;
 		rtInstanceDesc.m_Transform = data.m_Transform;
 		rtInstanceDesc.m_HitGroupIndex = hitGroupLibrary.at(m_Terrain->m_TerrainMaterial->GetMaterial());
 		renderData.m_RaytracingInstances.push_back(rtInstanceDesc);
-
-		m_Terrain->m_CurrentMesh++;
 	}
 
 	void TerrainSceneObject::GatherMaterials(std::unordered_set<Material*>& outMaterials)
@@ -154,14 +298,17 @@ namespace vkr::Graphics
 
 	void TerrainSceneObject::PrepareView(View* view)
 	{
-		//Do we even need this?
-		//Feels like Terrain is almost equivalent to TerrainData. Should the terraincomponent have the ref to terrain when terrain contains mostly render side elements?
 		ViewRenderData& prepareData = view->GetPrepareData();
 		prepareData.m_TerrainData.TerrainHeightmap = m_Terrain->m_Heightmap;
-		prepareData.m_TerrainData.TerrainVB = m_Terrain->m_VertexBuffers[m_Terrain->m_CurrentMesh];
-		prepareData.m_TerrainData.TerrainIB = m_Terrain->m_IndexBuffers[m_Terrain->m_CurrentMesh];
-		prepareData.m_TerrainData.TerrainIndirectArgsBuffer = m_Terrain->m_IndirectDrawArgumentBuffers[m_Terrain->m_CurrentMesh];
-		prepareData.m_TerrainData.TerrainBLAS = m_Terrain->m_BLAS[m_Terrain->m_CurrentMesh];
+		prepareData.m_TerrainData.TerrainHeightmapView = m_Terrain->m_HeightmapView;
+		prepareData.m_TerrainData.TerrainVB = m_Terrain->m_VertexBuffer;
+		prepareData.m_TerrainData.TerrainVBView = m_Terrain->m_VertexBufferView;
+		prepareData.m_TerrainData.TerrainVBRWView = m_Terrain->m_VertexBufferRWView;
+		prepareData.m_TerrainData.TerrainIB = m_Terrain->m_IndexBuffer;
+		prepareData.m_TerrainData.TerrainIBView = m_Terrain->m_IndexBufferView;
+		prepareData.m_TerrainData.TerrainBLAS = m_Terrain->m_BLAS;
+		prepareData.m_TerrainData.TerrainHeightScale = m_Terrain->m_HeightScale;
+		prepareData.m_TerrainData.TerrainHeightOffset = m_Terrain->m_HeightOffset;
 		prepareData.m_TerrainData.TerrainPresent = true;
 	}
 }

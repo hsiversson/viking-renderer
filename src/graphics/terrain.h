@@ -21,19 +21,26 @@ namespace vkr::Graphics
 	class Terrain
 	{
 	public:
-		Ref<Render::Texture> m_Heightmap; //Initial single heightmap for all scene
+		static constexpr uint32_t GRID_RESOLUTION = 256; //Vertices per side
+		static constexpr float CELL_SIZE = 4.0f; //Meters between vertices
+		static constexpr float HEIGHTMAP_WORLD_SIZE = 2048.0f;
+
+		bool Init();
+
+		float m_HeightScale = 100.0f; //Multiplier applied to the normalized heightmap
+		float m_HeightOffset = 0.0f; //World space Y offset
+
+		Ref<Render::Texture> m_Heightmap;
 		Ref<Render::TextureView> m_HeightmapView;
 		Ref<MaterialInstance> m_TerrainMaterial;
-		//Double-buffered data for terrain updatig every frame
-		Ref<Render::Buffer> m_VertexBuffers[2];
-		Ref<Render::Buffer> m_IndexBuffers[2];
-		Ref<Render::BLAS> m_BLAS[2];
-		Ref<Render::Buffer> m_IndirectDrawArgumentBuffers[2];
-		Ref<Render::BufferView> m_VertexBufferViews[2];
-		Ref<Render::BufferView> m_IndexBufferViews[2];
-		Ref<Render::BufferView> m_IndirectDrawArgumentBufferViews[2];
+		//Vertices are written by a compute shader every frame, topology is fixed
+		Ref<Render::Buffer> m_VertexBuffer;
+		Ref<Render::Buffer> m_IndexBuffer;
+		Ref<Render::BLAS> m_BLAS;
+		Ref<Render::BufferView> m_VertexBufferView; //Raw read view
+		Ref<Render::BufferView> m_VertexBufferRWView; //Raw read-write view for the compute shader
+		Ref<Render::BufferView> m_IndexBufferView;
 		Render::VertexLayout m_VertexLayout;
-		uint32_t m_CurrentMesh; //Index of the current mesh to be used for rendering
 	};
 
 	class TerrainSceneObject : public PrimitiveSceneObject

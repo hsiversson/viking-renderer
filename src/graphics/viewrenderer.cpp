@@ -5,6 +5,7 @@
 #include "graphics/material.h"
 #include "graphics/mesh.h"
 #include "graphics/sky.h"
+#include "graphics/terrain.h"
 #include "render/context.h"
 #include "render/device.h"
 #include "render/nvdlss.h"
@@ -84,6 +85,12 @@ namespace vkr::Graphics
 			return false;
 		}
 
+		m_TerrainRenderer = MakeUnique<TerrainRenderer>();
+		if (!m_TerrainRenderer->Init())
+		{
+			return false;
+		}
+
 		return true;
 	}
 
@@ -93,20 +100,20 @@ namespace vkr::Graphics
 
 		ViewRenderData& renderData = view->GetMutableRenderData();
 
-		Render::QueueGraphicsTask([this, view]() mutable
-			{
-				PreRenderUpdates(view);
-			});
-
 		if (renderData.m_TerrainData.TerrainPresent) //Is terrain present?
 		{
-			//Wait for PreRenderUpdates?
 			renderData.m_TerrainUpdateEvent = Render::QueueComputeTask(std::bind(&TerrainRenderer::GenerateClipmapMesh, m_TerrainRenderer.get(), view));
 		}
 
+		//TLAS must be built before PreRenderUpdates since the per scene constants reference its descriptor index
 		Render::QueueGraphicsTask([this, view]() mutable
 			{
 				RaytraceWorldUpdates(view);
+			});
+
+		Render::QueueGraphicsTask([this, view]() mutable
+			{
+				PreRenderUpdates(view);
 			});
 
 		if (renderData.m_UpdateSkyLut)

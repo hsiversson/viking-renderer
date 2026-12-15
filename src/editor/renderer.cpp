@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include <cassert>
 
 #if ENABLE_EDITOR
 

@@ -402,8 +402,9 @@ namespace vkr::Render
 		TempBuffer outTempBuffer;
 		if (!m_TempBufferAllocators[usage]->Allocate(size, outTempBuffer))
 		{
-			uint32_t currentBufferSize = m_TempBufferAllocators[usage]->GetCapacity();
-			uint32_t newSize = ((size - currentBufferSize) + currentBufferSize) * 2;
+			uint64_t currentBufferSize = m_TempBufferAllocators[usage]->GetCapacity();
+			// Grow geometrically and always leave room for the request (the allocator aligns sizes up internally)
+			uint64_t newSize = (std::max<uint64_t>)(currentBufferSize * 2, Align(uint64_t(size), uint64_t(1024)) * 2);
 
 			m_TempBuffersPendingDelete.push_back(std::move(m_TempBufferAllocators[usage]));
 

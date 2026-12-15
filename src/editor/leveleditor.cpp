@@ -56,7 +56,11 @@ namespace vkr::Editor
 			Game::Entity terrainEntity = m_World->CreateEntity("Terrain");
 			Game::TransformComponent& transform = terrainEntity.AddComponent<Game::TransformComponent>();
 			Game::TerrainComponent& terrain = terrainEntity.AddComponent<Game::TerrainComponent>();
-			//m_World->GetGraphicsScene()->AddTerrain(terrain.m_Terrain);
+			terrain.m_Terrain = MakeRef<Graphics::Terrain>();
+			if (terrain.m_Terrain->Init())
+			{
+				m_World->GetGraphicsScene()->AddTerrain(terrain.m_Terrain);
+			}
 		}
 
 		ForEachProperty<Game::TransformComponent>([](auto& property) { VKR_LOG("Transform property: {}", property.m_Name); });
@@ -95,6 +99,20 @@ namespace vkr::Editor
 					dirLight.m_Light->Direction = Normalized(Vector3f(transform.At(2, 0), transform.At(2, 1), transform.At(2, 2)));
 					dirLight.m_Light->Emission = dirLight.m_Color * dirLight.m_Intensity;
 					dirLight.m_Light->Radius = DegToRad(dirLight.m_Radius);
+				}
+			}
+
+			{
+				auto terrainComponents = m_World->GetEntityRegistry().view<Game::TerrainComponent>();
+				for (const Game::EntityHandle entityHandle : terrainComponents)
+				{
+					Game::Entity entity = Game::Entity(entityHandle, &m_World->GetEntityRegistry());
+					Game::TerrainComponent& terrain = entity.GetComponent<Game::TerrainComponent>();
+					if (terrain.m_Terrain)
+					{
+						terrain.m_Terrain->m_HeightScale = terrain.m_HeightScale;
+						terrain.m_Terrain->m_HeightOffset = terrain.m_HeightOffset;
+					}
 				}
 			}
 
