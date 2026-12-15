@@ -4,6 +4,7 @@
 
 namespace vkr::Render
 {
+	class BLAS;
 	class Buffer;
 	class BufferView;
 }
@@ -38,7 +39,7 @@ namespace vkr::Graphics
 		const Ref<Render::Buffer>& GetIndexBuffer() const;
 		const Ref<Render::BufferView>& GetIndexBufferView() const;
 
-		const Ref<Render::Buffer>& GetBLAS() const;
+		const Ref<Render::BLAS>& GetBLAS() const;
 
 		const Render::VertexLayout& GetVertexLayout() const;
 		Render::PrimitiveTopology GetTopology() const;
@@ -52,6 +53,6 @@ namespace vkr::Graphics
 		Render::VertexLayout m_VertexLayout;
 		Render::PrimitiveTopology m_Topology;
 
-		Ref<Render::Buffer> m_BLAS;
+		Ref<Render::BLAS> m_BLAS;
 	};
 }

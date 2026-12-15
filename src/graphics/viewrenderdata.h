@@ -147,6 +147,26 @@ namespace vkr::Graphics
 		Vector4f AerialPerspectiveLutSizeAndInvSize;
 	};
 
+	struct TerrainData
+	{
+		bool TerrainPresent = false;
+		Ref<Render::Buffer> TerrainVB;
+		Ref<Render::BufferView> TerrainVBView;
+		Ref<Render::Buffer> TerrainIB;
+		Ref<Render::BufferView> TerrainIBView;
+		Ref<Render::Buffer> TerrainIndirectArgsBuffer;
+		Ref<Render::BufferView> TerrainIndirectArgsView;
+		Ref<Render::BLAS> TerrainBLAS;
+		Ref<Render::Texture> TerrainHeightmap;
+		Ref<Render::TextureView> TerrainHeightmapView;
+	};
+
+	struct BLASUpdateRequest
+	{
+		Ref<Render::BLAS> m_BLAS;
+		Render::RaytracingGeometryDesc m_GeomDesc;
+	};
+
 
 	struct ViewRenderData
 	{
@@ -162,6 +182,7 @@ namespace vkr::Graphics
 
 		Ref<Render::BufferView> m_RaytracingTLAS;
 		std::vector<Render::RaytracingInstanceDesc> m_RaytracingInstances;
+		std::vector<Ref<BLASUpdateRequest>> m_BLASUpdateQueue; //List of BLAS that need to be updated this frame, because of dynamic geometry or transform changes.
 
 		std::vector<RenderObject> m_VisibleMeshes;
 		std::vector<LocalLight> m_VisibleLights;
@@ -190,8 +211,7 @@ namespace vkr::Graphics
 
 		AtmosphereData m_AtmosphereData;
 		SkyData m_SkyData;
-
-		Mesh* m_TerrainMesh = nullptr; //Terrain mesh object to be used for this frame and that needs to be updated
+		TerrainData m_TerrainData;
 
 		uint32_t m_TotalInstanceCount = 0;
 	};

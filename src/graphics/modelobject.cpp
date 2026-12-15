@@ -57,7 +57,7 @@ namespace vkr::Graphics
 		obj.m_Material = part.m_Material.get();
 		renderData.m_VisibleMeshes.push_back(obj);
 
-		if (Ref<Render::Buffer> blas = part.m_Mesh->GetBLAS())
+		if (Ref<Render::BLAS> blas = part.m_Mesh->GetBLAS())
 		{
 			Render::RaytracingInstanceDesc rtInstanceDesc = {};
 			rtInstanceDesc.m_BLAS = blas;

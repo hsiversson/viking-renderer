@@ -73,7 +73,8 @@ namespace vkr::Graphics
 			Render::RaytracingGeometryDesc rtGeometryDesc = {};
 			rtGeometryDesc.m_VertexBuffer = m_VertexBuffer;
 			rtGeometryDesc.m_IndexBuffer = m_IndexBuffer;
-			m_BLAS = device->CreateBLAS(1, &rtGeometryDesc);
+			m_BLAS = MakeRef<Render::BLAS>();
+			m_BLAS->m_Buffer = device->CreateBLAS(1, &rtGeometryDesc);
 		}
 
 		return true;
@@ -99,7 +100,7 @@ namespace vkr::Graphics
 		return m_IndexBufferView;
 	}
 
-	const Ref<Render::Buffer>& Mesh::GetBLAS() const
+	const Ref<BLAS>& Mesh::GetBLAS() const
 	{
 		return m_BLAS;
 	}

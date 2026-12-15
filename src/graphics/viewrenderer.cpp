@@ -93,22 +93,26 @@ namespace vkr::Graphics
 
 		ViewRenderData& renderData = view->GetMutableRenderData();
 
-		//Process  all BLAS updates??
-
 		Render::QueueGraphicsTask([this, view]() mutable
 			{
 				PreRenderUpdates(view);
+			});
+
+		if (renderData.m_TerrainData.TerrainPresent) //Is terrain present?
+		{
+			//Wait for PreRenderUpdates?
+			renderData.m_TerrainUpdateEvent = Render::QueueComputeTask(std::bind(&TerrainRenderer::GenerateClipmapMesh, m_TerrainRenderer.get(), view));
+		}
+
+		Render::QueueGraphicsTask([this, view]() mutable
+			{
+				RaytraceWorldUpdates(view);
 			});
 
 		if (renderData.m_UpdateSkyLut)
 		{
 			//Precalculate LUTs for sky rendering (Brute force it into a single stage. Do we need to divide between multiple frames?)
 			renderData.m_UpdateSkyLutEvent = Render::QueueComputeTask(std::bind(&SkyRenderer::ComputeLuts, m_SkyRenderer.get(), view));
-		}
-
-		if (renderData.m_TerrainMesh) //Is terrain present?
-		{
-			renderData.m_TerrainUpdateEvent = Render::QueueComputeTask(std::bind(&TerrainRenderer::GenerateClipmapMesh, m_TerrainRenderer.get(), view));
 		}
 
 		Render::QueueGraphicsTask([this, view]() mutable
@@ -131,6 +135,8 @@ namespace vkr::Graphics
 				FinalizeFrame(view);
 			});
 
+		
+
 		view->EndRender();
 	}
 
@@ -139,12 +145,6 @@ namespace vkr::Graphics
 		ViewRenderData& renderData = view->GetMutableRenderData();
 
 		renderData.m_MaterialDataBuffer.PrepareBuffer();
-
-		Ref<Render::Buffer> rtTLAS = Render::GetDevice()->CreateTLAS(renderData.m_RaytracingInstances.size(), renderData.m_RaytracingInstances.data());
-
-		Render::BufferViewDesc rtTLASDesc = {};
-		rtTLASDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAYTRACING_ACCELERATION_STRUCTURE;
-		renderData.m_RaytracingTLAS = Render::GetDevice()->CreateBufferView(rtTLASDesc, rtTLAS);
 
 		//Fill in the instance data (later we can just keep this as a normal buffer instead of temp that we need to rebuild per frame)
 		auto instanceDataBuffer = Render::GetDevice()->GetTempBuffer(Render::TEMP_BUFFER_USAGE_STAGING, std::max(renderData.m_InstanceData.size(), 256ull), renderData.m_InstanceData.size(), renderData.m_InstanceData.data());
@@ -230,12 +230,38 @@ namespace vkr::Graphics
 
 	}
 
-	void ViewRenderer::UpdateParticles(View* view)
+	void ViewRenderer::RaytraceWorldUpdates(View* view)
 	{
+		ViewRenderData& renderData = view->GetMutableRenderData();
+		Render::Context* ctx = Render::Context::GetCurrentContext();
 
+		if (renderData.m_TerrainUpdateEvent) //Wait until terrain is ready
+		{
+			ctx->InsertWait(*renderData.m_TerrainUpdateEvent);
+		}
+
+		//Process BLAS updates
+		if (renderData.m_BLASUpdateQueue.size())
+		{
+			Render::Device* device = Render::GetDevice();
+			for (auto& blasRequest : renderData.m_BLASUpdateQueue)
+			{
+				blasRequest->m_BLAS->m_Buffer = device->CreateBLAS(1, &blasRequest->m_GeomDesc);
+			}
+			renderData.m_BLASUpdateQueue.clear();
+		}
+
+
+		//Now build te TLAS for the frame
+
+		Ref<Render::Buffer> rtTLAS = Render::GetDevice()->CreateTLAS(renderData.m_RaytracingInstances.size(), renderData.m_RaytracingInstances.data());
+
+		Render::BufferViewDesc rtTLASDesc = {};
+		rtTLASDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAYTRACING_ACCELERATION_STRUCTURE;
+		renderData.m_RaytracingTLAS = Render::GetDevice()->CreateBufferView(rtTLASDesc, rtTLAS);
 	}
 
-	void ViewRenderer::UpdateTerrain(View* view)
+	void ViewRenderer::UpdateParticles(View* view)
 	{
 	}
 

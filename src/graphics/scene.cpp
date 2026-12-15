@@ -360,6 +360,12 @@ namespace vkr::Graphics
 		}
 
 		m_Sky->PrepareView(view);
+
+		prepareData.m_TerrainData.TerrainPresent = false;
+		if (m_Terrain)
+		{
+			m_Terrain->PrepareView(view);
+		}
 	}
 	
 }

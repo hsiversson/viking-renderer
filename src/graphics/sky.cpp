@@ -295,8 +295,6 @@ namespace vkr::Graphics
 		ViewRenderTargets& renderTargets = view->GetRenderTargets();
 		Render::Context* ctx = Render::Context::GetCurrentContext();
 
-		ctx->ClearStateCache(); //Maybe we should do this somewhere else 
-
 		renderTargets.m_SkyTransmittanceLUT.m_IsWritable = true;
 		renderTargets.m_SkyTransmittanceLUT.m_Format = Render::FORMAT_RGBA32_FLOAT;
 		renderTargets.m_SkyTransmittanceLUT.Update(Vector2u(TRANSMITTANCE_TEXTURE_WIDTH, TRANSMITTANCE_TEXTURE_HEIGHT), "TransmittanceLUT");

@@ -613,7 +613,7 @@ namespace vkr::Render
 				{
 					const RaytracingInstanceDesc& rtInstanceDesc = desc.m_InstanceDescs[i];
 					D3D12_RAYTRACING_INSTANCE_DESC desc = {};
-					desc.AccelerationStructure = rtInstanceDesc.m_BLAS->GetD3DResource()->GetGPUVirtualAddress();
+					desc.AccelerationStructure = rtInstanceDesc.m_BLAS->m_Buffer->GetD3DResource()->GetGPUVirtualAddress();
 					desc.InstanceID = rtInstanceDesc.m_InstanceId;
 					desc.InstanceMask = 0xff;
 					desc.InstanceContributionToHitGroupIndex = rtInstanceDesc.m_HitGroupIndex;

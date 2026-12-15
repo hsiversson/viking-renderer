@@ -31,8 +31,8 @@ namespace vkr::Graphics
 	private:
 		
 		void PreRenderUpdates(View* view);
+		void RaytraceWorldUpdates(View* view);
 		void UpdateParticles(View* view);
-		void UpdateTerrain(View* view);
 
 		void DepthPrepass(View* view);
 		void StaticVelocity(View* view);

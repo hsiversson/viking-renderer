@@ -69,12 +69,17 @@ namespace vkr::Render
 		};
 	};
 
+	struct BLAS
+	{
+		Ref<Buffer> m_Buffer;
+	};
+
 	struct RaytracingInstanceDesc
 	{
 		Mat44 m_Transform;
 		uint32_t m_InstanceId;
 		uint32_t m_HitGroupIndex;
-		Ref<Buffer> m_BLAS;
+		Ref<BLAS> m_BLAS;
 	};
 
 	struct RaytracingGeometryDesc
@@ -83,6 +88,7 @@ namespace vkr::Render
 		Ref<Buffer> m_IndexBuffer;
 	};
 
+	
 	struct RaytracingAccelerationStructureBuildDesc
 	{
 		enum class Type
