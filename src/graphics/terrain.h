@@ -21,8 +21,9 @@ namespace vkr::Graphics
 	class Terrain
 	{
 	public:
-		static constexpr uint32_t GRID_RESOLUTION = 256; //Vertices per side
-		static constexpr float CELL_SIZE = 4.0f; //Meters between vertices
+		static constexpr uint32_t GRID_RESOLUTION = 257; //Vertices per side of every level (odd so a vertex sits at the center and level borders land on the next level's lattice)
+		static constexpr uint32_t NUM_LEVELS = 4; //Clipmap levels, each one doubles the cell size. Level 0 is a full grid, the others are rings around the previous level
+		static constexpr float CELL_SIZE = 1.0f; //Meters between vertices at level 0
 		static constexpr float HEIGHTMAP_WORLD_SIZE = 2048.0f;
 
 		bool Init();

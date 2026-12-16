@@ -50,24 +50,36 @@ namespace vkr::Graphics
 			m_HeightmapView = device->CreateTextureView(Render::TextureViewDesc{}, m_Heightmap);
 		}
 
-		// Fixed topology index buffer
+		// Fixed topology index buffer. Level 0 is a full grid, the other levels are rings that skip the area covered by the previous level
 		{
+			static_assert((GRID_RESOLUTION - 1) % 4 == 0, "The hole of a ring level must align to the vertex lattice");
+			constexpr uint32_t numCells = GRID_RESOLUTION - 1;
+			constexpr uint32_t holeStart = numCells / 4;
+			constexpr uint32_t holeEnd = numCells - numCells / 4;
+
 			std::vector<uint32_t> indices;
-			indices.reserve((GRID_RESOLUTION - 1) * (GRID_RESOLUTION - 1) * 6);
-			for (uint32_t y = 0; y < GRID_RESOLUTION - 1; ++y)
+			indices.reserve(NUM_LEVELS * numCells * numCells * 6);
+			for (uint32_t level = 0; level < NUM_LEVELS; ++level)
 			{
-				for (uint32_t x = 0; x < GRID_RESOLUTION - 1; ++x)
+				const uint32_t levelBase = level * GRID_RESOLUTION * GRID_RESOLUTION;
+				for (uint32_t y = 0; y < numCells; ++y)
 				{
-					const uint32_t i0 = y * GRID_RESOLUTION + x;
-					const uint32_t i1 = i0 + 1;
-					const uint32_t i2 = i0 + GRID_RESOLUTION;
-					const uint32_t i3 = i2 + 1;
-					indices.push_back(i0);
-					indices.push_back(i2);
-					indices.push_back(i1);
-					indices.push_back(i1);
-					indices.push_back(i2);
-					indices.push_back(i3);
+					for (uint32_t x = 0; x < numCells; ++x)
+					{
+						if (level > 0 && x >= holeStart && x < holeEnd && y >= holeStart && y < holeEnd)
+							continue;
+
+						const uint32_t i0 = levelBase + y * GRID_RESOLUTION + x;
+						const uint32_t i1 = i0 + 1;
+						const uint32_t i2 = i0 + GRID_RESOLUTION;
+						const uint32_t i3 = i2 + 1;
+						indices.push_back(i0);
+						indices.push_back(i2);
+						indices.push_back(i1);
+						indices.push_back(i1);
+						indices.push_back(i2);
+						indices.push_back(i3);
+					}
 				}
 			}
 
@@ -92,7 +104,7 @@ namespace vkr::Graphics
 		// Vertex buffer, written every frame by the compute shader
 		{
 			const uint32_t stride = m_VertexLayout.GetStride();
-			const uint32_t numVertices = GRID_RESOLUTION * GRID_RESOLUTION;
+			const uint32_t numVertices = GRID_RESOLUTION * GRID_RESOLUTION * NUM_LEVELS;
 
 			for (uint32_t i = 0; i < NUM_BUFFERS; ++i)
 			{
@@ -217,10 +229,12 @@ namespace vkr::Graphics
 			float heightmapWorldSize;
 			float heightOffset;
 			Vector2f gridCenter;
-			Vector2f _pad2;
+			uint32_t levelCount;
+			uint32_t _pad2;
 		};
 
-		// The grid follows the camera, snapped to the vertex spacing so vertices stay aligned to the virtual grid
+		// The grids follow the camera, snapped to the coarsest cell size so every level stays aligned to the next one's lattice
+		const float snapSize = Terrain::CELL_SIZE * float(1u << (Terrain::NUM_LEVELS - 1));
 		const float cameraX = renderData.m_CameraData.CameraWorldMatrix[9];
 		const float cameraZ = renderData.m_CameraData.CameraWorldMatrix[11];
 
@@ -233,11 +247,12 @@ namespace vkr::Graphics
 		constantData.heightScale = renderData.m_TerrainData.TerrainHeightScale;
 		constantData.heightOffset = renderData.m_TerrainData.TerrainHeightOffset;
 		constantData.heightmapWorldSize = Terrain::HEIGHTMAP_WORLD_SIZE;
-		constantData.gridCenter = Vector2f(floorf(cameraX / Terrain::CELL_SIZE) * Terrain::CELL_SIZE, floorf(cameraZ / Terrain::CELL_SIZE) * Terrain::CELL_SIZE);
+		constantData.gridCenter = Vector2f(floorf(cameraX / snapSize) * snapSize, floorf(cameraZ / snapSize) * snapSize);
+		constantData.levelCount = Terrain::NUM_LEVELS;
 
 		ctx->BindLocalConstantBuffer(sizeof(TerrainClipmapGenConstantData), &constantData, 0);
 
-		ctx->DispatchThreads(Vector3u(Terrain::GRID_RESOLUTION, Terrain::GRID_RESOLUTION, 1));
+		ctx->DispatchThreads(Vector3u(Terrain::GRID_RESOLUTION, Terrain::GRID_RESOLUTION, Terrain::NUM_LEVELS));
 
 		{
 			Render::BufferBarrierDesc barrierDesc;

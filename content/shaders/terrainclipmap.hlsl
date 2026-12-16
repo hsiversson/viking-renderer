@@ -15,7 +15,8 @@ cbuffer Constants : register(b0)
 	float HeightmapWorldSize;
 	float HeightOffset;
 	float2 GridCenter;
-	float2 _pad2;
+	uint LevelCount;
+	uint _pad2;
 }
 
 SamplerState g_SamplerPointClamp : register(s0);
@@ -32,7 +33,8 @@ float SampleHeight(Texture2D<float> heightmap, float2 worldXZ)
 [numthreads(GROUP_SIZE, GROUP_SIZE, 1)]
 void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
-	if (dispatchThreadID.x >= GridResolution || dispatchThreadID.y >= GridResolution)
+	uint level = dispatchThreadID.z;
+	if (dispatchThreadID.x >= GridResolution || dispatchThreadID.y >= GridResolution || level >= LevelCount)
 	{
 		return;
 	}
@@ -40,22 +42,44 @@ void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
 	Texture2D<float> Heightmap = ResourceDescriptorHeap[HeightmapTextureDescriptorIndex];
 	RWByteAddressBuffer VertexBuffer = ResourceDescriptorHeap[VertexBufferDescriptorIndex];
 
-	float2 localXZ = (float2(dispatchThreadID.xy) - float(GridResolution - 1) * 0.5f) * CellSize;
+	// Every level doubles the cell size. All levels share the same center and resolution
+	float cellSize = CellSize * float(1u << level);
+
+	// Collapse the border of every level that has a coarser level around it. Odd vertices along the border move onto
+	// their lower even neighbor, which sits on the coarser level's lattice. The triangles between them become
+	// degenerate, so there are no T-junctions and position, normal and uv match the neighbor exactly
+	uint2 gridPos = dispatchThreadID.xy;
+	if (level + 1 < LevelCount)
+	{
+		uint last = GridResolution - 1;
+		bool onXBorder = (gridPos.x == 0 || gridPos.x == last);
+		bool onYBorder = (gridPos.y == 0 || gridPos.y == last);
+		if (onXBorder && (gridPos.y & 1))
+		{
+			gridPos.y -= 1;
+		}
+		else if (onYBorder && (gridPos.x & 1))
+		{
+			gridPos.x -= 1;
+		}
+	}
+
+	float2 localXZ = (float2(gridPos) - float(GridResolution - 1) * 0.5f) * cellSize;
 	float2 worldXZ = GridCenter + localXZ;
 
 	float height = SampleHeight(Heightmap, worldXZ);
 
 	// Central differences for the normal
-	float hL = SampleHeight(Heightmap, worldXZ - float2(CellSize, 0));
-	float hR = SampleHeight(Heightmap, worldXZ + float2(CellSize, 0));
-	float hD = SampleHeight(Heightmap, worldXZ - float2(0, CellSize));
-	float hU = SampleHeight(Heightmap, worldXZ + float2(0, CellSize));
+	float hL = SampleHeight(Heightmap, worldXZ - float2(cellSize, 0));
+	float hR = SampleHeight(Heightmap, worldXZ + float2(cellSize, 0));
+	float hD = SampleHeight(Heightmap, worldXZ - float2(0, cellSize));
+	float hU = SampleHeight(Heightmap, worldXZ + float2(0, cellSize));
 
-	float3 tangent = normalize(float3(2.0f * CellSize, hR - hL, 0.0f));
-	float3 bitangent = normalize(float3(0.0f, hU - hD, 2.0f * CellSize));
+	float3 tangent = normalize(float3(2.0f * cellSize, hR - hL, 0.0f));
+	float3 bitangent = normalize(float3(0.0f, hU - hD, 2.0f * cellSize));
 	float3 normal = normalize(cross(bitangent, tangent));
 
-	uint vertexIndex = dispatchThreadID.y * GridResolution + dispatchThreadID.x;
+	uint vertexIndex = level * GridResolution * GridResolution + dispatchThreadID.y * GridResolution + dispatchThreadID.x;
 	uint byteOffset = vertexIndex * VertexStride;
 
 	VertexBuffer.Store3(byteOffset + 0, asuint(float3(worldXZ.x, height + HeightOffset, worldXZ.y)));
