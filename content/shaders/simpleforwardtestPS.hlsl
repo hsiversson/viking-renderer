@@ -11,6 +11,7 @@ cbuffer PerBatchConstantBuffer : register(b0)
 
 SamplerState g_SamplerPointClamp : register(s0);
 SamplerState g_SamplerBilinearClamp : register(s1);
+SamplerState g_SamplerBilinearWrap : register(s2);
 
 struct PSInput
 {
@@ -39,8 +40,8 @@ PSOutput MainPS(PSInput input)
     ResolvedMaterial pbrInput;
     pbrInput.WorldPosition = input.worldPosition;
     
-    pbrInput.Albedo = materialParameters.albedoTexture.Sample(g_SamplerBilinearClamp, input.uv).rgb;
-    float2 compressedNormal = materialParameters.normalTexture.Sample(g_SamplerBilinearClamp, input.uv).rg;
+    pbrInput.Albedo = materialParameters.albedoTexture.Sample(g_SamplerBilinearWrap, input.uv).rgb;
+    float2 compressedNormal = materialParameters.normalTexture.Sample(g_SamplerBilinearWrap, input.uv).rg;
     compressedNormal = compressedNormal * 2.0f - 1.0f; //Convert to -1,1 space
     //Reconstruct Z component of normal
     float3 detailnormal = normalize(float3(compressedNormal.x, compressedNormal.y, sqrt(1.0f - compressedNormal.x * compressedNormal.x - compressedNormal.y * compressedNormal.y)));
@@ -54,7 +55,7 @@ PSOutput MainPS(PSInput input)
                                        tangent.z, binormal.z, normal.z);
     float3 localNormal = mul(tangentToLocal, detailnormal);
     float3 worldNormal = normalize(mul(data.LocalToWorld, float4(localNormal, 0)).xyz);
-    float4 pbrParams = materialParameters.materialTexture.Sample(g_SamplerBilinearClamp, input.uv);
+    float4 pbrParams = materialParameters.materialTexture.Sample(g_SamplerBilinearWrap, input.uv);
     pbrInput.AO = pbrParams.r;
     pbrInput.Roughness = pbrParams.g;
     pbrInput.Metallic = pbrParams.b;

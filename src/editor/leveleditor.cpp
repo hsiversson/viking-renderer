@@ -57,10 +57,13 @@ namespace vkr::Editor
 			Game::TransformComponent& transform = terrainEntity.AddComponent<Game::TransformComponent>();
 			Game::TerrainComponent& terrain = terrainEntity.AddComponent<Game::TerrainComponent>();
 			terrain.m_Terrain = MakeRef<Graphics::Terrain>();
+			terrain.m_HeightScale = 50.0f;
+			terrain.m_HeightOffset = -24.7f;
 			if (terrain.m_Terrain->Init())
 			{
 				m_World->GetGraphicsScene()->AddTerrain(terrain.m_Terrain);
 			}
+			
 		}
 
 		ForEachProperty<Game::TransformComponent>([](auto& property) { VKR_LOG("Transform property: {}", property.m_Name); });

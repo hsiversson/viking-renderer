@@ -12,6 +12,7 @@ ConstantBuffer<ConstantsStruct> Constants : register(b0);
 
 SamplerState g_SamplerPointClamp : register(s0);
 SamplerState g_SamplerBilinearClamp : register(s1);
+SamplerState g_SamplerBilinearWrap : register(s2);
 
 struct TraceHitResult
 {
@@ -173,7 +174,7 @@ TraceHitResult TraceRadianceRay(RaytracingAccelerationStructure raytracingScene,
                                        tangent.y, binormal.y, normal.y,
                                        tangent.z, binormal.z, normal.z);
         
-        float2 compressedNormal = mat.normalTexture.Sample(g_SamplerBilinearClamp, vertex.UV).rg;
+        float2 compressedNormal = mat.normalTexture.Sample(g_SamplerBilinearWrap, vertex.UV).rg;
         compressedNormal = compressedNormal * 2.0f - 1.0f; //Convert to -1,1 space
         //Reconstruct Z component of normal
         float3 detailnormal = normalize(float3(compressedNormal.x, compressedNormal.y, sqrt(1.0f - compressedNormal.x * compressedNormal.x - compressedNormal.y * compressedNormal.y)));
@@ -181,9 +182,9 @@ TraceHitResult TraceRadianceRay(RaytracingAccelerationStructure raytracingScene,
         float3 localNormal = mul(tangentToLocal, detailnormal);
         pbrInput.WorldNormal = normalize(mul(data.LocalToWorld, float4(localNormal, 0)).xyz);
         
-        pbrInput.Albedo = mat.albedoTexture.Sample(g_SamplerBilinearClamp, vertex.UV).rgb;;
+        pbrInput.Albedo = mat.albedoTexture.Sample(g_SamplerBilinearWrap, vertex.UV).rgb;;
         
-        float4 pbrParams = mat.materialTexture.Sample(g_SamplerBilinearClamp, vertex.UV);
+        float4 pbrParams = mat.materialTexture.Sample(g_SamplerBilinearWrap, vertex.UV);
         pbrInput.AO = pbrParams.r;
         pbrInput.Roughness = pbrParams.g;
         pbrInput.Metallic = pbrParams.b;

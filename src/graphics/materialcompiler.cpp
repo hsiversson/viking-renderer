@@ -154,10 +154,10 @@ namespace vkr::Graphics
 
 		std::ostringstream ss;
 		ss << "    resolvedMaterial.WorldPosition = mul(instanceData.localToWorld, float4(hitInfo.Position, 1.0f)).xyz;\n";
-		ss << "    resolvedMaterial.Albedo = materialParameters.albedoTexture.SampleLevel(g_SamplerBilinearClamp, hitInfo.UV, hitInfo.mipLevel).rgb;\n";
+		ss << "    resolvedMaterial.Albedo = materialParameters.albedoTexture.SampleLevel(g_SamplerBilinearWrap, hitInfo.UV, hitInfo.mipLevel).rgb;\n";
 		ss << "    resolvedMaterial.Albedo = TransformColor(resolvedMaterial.Albedo, COLOR_SPACE_SRGB, COLOR_SPACE_DEFAULT);\n";
-		ss << "    resolvedMaterial.Emission = materialParameters.emissiveTexture.SampleLevel(g_SamplerBilinearClamp, hitInfo.UV, hitInfo.mipLevel).rgb;\n";
-		ss << "    float2 encodedNormal = materialParameters.normalTexture.SampleLevel(g_SamplerBilinearClamp, hitInfo.UV, hitInfo.mipLevel).rg * 2.0f - 1.0f;\n";
+		ss << "    resolvedMaterial.Emission = materialParameters.emissiveTexture.SampleLevel(g_SamplerBilinearWrap, hitInfo.UV, hitInfo.mipLevel).rgb;\n";
+		ss << "    float2 encodedNormal = materialParameters.normalTexture.SampleLevel(g_SamplerBilinearWrap, hitInfo.UV, hitInfo.mipLevel).rg * 2.0f - 1.0f;\n";
 		ss << "    float nx = encodedNormal.x;\n";
 		ss << "    float ny = encodedNormal.y;\n";
 		ss << "    float nz = sqrt(saturate(1.0f - nx * nx - ny * ny));\n";
@@ -168,7 +168,7 @@ namespace vkr::Graphics
 		ss << "    float3x3 tangentToLocal = float3x3(tangent.x, binormal.x, normal.x, tangent.y, binormal.y, normal.y, tangent.z, binormal.z, normal.z);\n";
 		ss << "    float3 localNormal = mul(tangentToLocal, detailNormal);\n";
 		ss << "    resolvedMaterial.WorldNormal = normalize(mul(instanceData.localToWorld, float4(localNormal, 0)).xyz);\n";
-		ss << "    float4 material = materialParameters.materialTexture.SampleLevel(g_SamplerBilinearClamp, hitInfo.UV, hitInfo.mipLevel);\n";
+		ss << "    float4 material = materialParameters.materialTexture.SampleLevel(g_SamplerBilinearWrap, hitInfo.UV, hitInfo.mipLevel);\n";
 		ss << "    resolvedMaterial.Roughness = material.g;\n";
 		ss << "    resolvedMaterial.Metallic = material.b;\n";
 		ss << "    resolvedMaterial.AO = 1.0f;\n";

@@ -5,6 +5,7 @@
 
 SamplerState g_SamplerPointClamp : register(s0);
 SamplerState g_SamplerBilinearClamp : register(s1);
+SamplerState g_SamplerBilinearWrap : register(s2);
 
 struct InstanceData
 {

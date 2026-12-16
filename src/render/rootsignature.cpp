@@ -47,7 +47,7 @@ namespace vkr::Render
 		rootSignatureDesc.NumParameters = rootParams.size();
 		rootSignatureDesc.pParameters = rootParams.data();
 
-		D3D12_STATIC_SAMPLER_DESC staticSamplerDescs[2];
+		D3D12_STATIC_SAMPLER_DESC staticSamplerDescs[3];
 		staticSamplerDescs[0] = {};
 		staticSamplerDescs[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
 		staticSamplerDescs[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -68,7 +68,17 @@ namespace vkr::Render
 		staticSamplerDescs[1].RegisterSpace = 0;
 		staticSamplerDescs[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
-		rootSignatureDesc.NumStaticSamplers = 2;
+		staticSamplerDescs[2] = {};
+		staticSamplerDescs[2].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+		staticSamplerDescs[2].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+		staticSamplerDescs[2].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+		staticSamplerDescs[2].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+		staticSamplerDescs[2].MaxLOD = D3D12_FLOAT32_MAX;
+		staticSamplerDescs[2].ShaderRegister = 2;
+		staticSamplerDescs[2].RegisterSpace = 0;
+		staticSamplerDescs[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+		rootSignatureDesc.NumStaticSamplers = 3;
 		rootSignatureDesc.pStaticSamplers = staticSamplerDescs;
 
 		rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
