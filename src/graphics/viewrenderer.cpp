@@ -251,6 +251,10 @@ namespace vkr::Graphics
 		if (renderData.m_BLASUpdateQueue.size())
 		{
 			Render::Device* device = Render::GetDevice();
+			if (renderData.m_TerrainUpdateEvent)
+			{
+				device->InsertRaytracingBuildWait(renderData.m_TerrainUpdateEvent->GetFence());
+			}
 			for (auto& blasRequest : renderData.m_BLASUpdateQueue)
 			{
 				blasRequest->m_BLAS->m_Buffer = device->CreateBLAS(1, &blasRequest->m_GeomDesc);

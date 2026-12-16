@@ -34,11 +34,13 @@ namespace vkr::Graphics
 		Ref<Render::TextureView> m_HeightmapView;
 		Ref<MaterialInstance> m_TerrainMaterial;
 		//Vertices are written by a compute shader every frame, topology is fixed
-		Ref<Render::Buffer> m_VertexBuffer;
+		//Double buffered so a frame never writes vertices/BLAS still in use by the previous frame
+		static constexpr uint32_t NUM_BUFFERS = 2;
+		Ref<Render::Buffer> m_VertexBuffer[NUM_BUFFERS];
 		Ref<Render::Buffer> m_IndexBuffer;
-		Ref<Render::BLAS> m_BLAS;
-		Ref<Render::BufferView> m_VertexBufferView; //Raw read view
-		Ref<Render::BufferView> m_VertexBufferRWView; //Raw read-write view for the compute shader
+		Ref<Render::BLAS> m_BLAS[NUM_BUFFERS];
+		Ref<Render::BufferView> m_VertexBufferView[NUM_BUFFERS]; //Raw read view
+		Ref<Render::BufferView> m_VertexBufferRWView[NUM_BUFFERS]; //Raw read-write view for the compute shader
 		Ref<Render::BufferView> m_IndexBufferView;
 		Render::VertexLayout m_VertexLayout;
 	};

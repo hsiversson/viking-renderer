@@ -94,27 +94,30 @@ namespace vkr::Graphics
 			const uint32_t stride = m_VertexLayout.GetStride();
 			const uint32_t numVertices = GRID_RESOLUTION * GRID_RESOLUTION;
 
-			Render::BufferDesc vertexBufferDesc;
-			vertexBufferDesc.m_ElementSize = stride;
-			vertexBufferDesc.m_ElementCount = numVertices;
-			vertexBufferDesc.m_Writable = true;
-			vertexBufferDesc.m_Name = "Terrain Vertex Buffer";
-			m_VertexBuffer = device->CreateBuffer(vertexBufferDesc);
-			if (!m_VertexBuffer)
-				return false;
+			for (uint32_t i = 0; i < NUM_BUFFERS; ++i)
+			{
+				Render::BufferDesc vertexBufferDesc;
+				vertexBufferDesc.m_ElementSize = stride;
+				vertexBufferDesc.m_ElementCount = numVertices;
+				vertexBufferDesc.m_Writable = true;
+				vertexBufferDesc.m_Name = "Terrain Vertex Buffer";
+				m_VertexBuffer[i] = device->CreateBuffer(vertexBufferDesc);
+				if (!m_VertexBuffer[i])
+					return false;
 
-			Render::BufferViewDesc vertexViewDesc;
-			vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW;
-			vertexViewDesc.m_ElementCount = numVertices * stride;
-			vertexViewDesc.m_ElementSize = 1;
-			vertexViewDesc.m_Format = Render::FORMAT_UNKNOWN;
-			m_VertexBufferView = device->CreateBufferView(vertexViewDesc, m_VertexBuffer);
+				Render::BufferViewDesc vertexViewDesc;
+				vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW;
+				vertexViewDesc.m_ElementCount = numVertices * stride;
+				vertexViewDesc.m_ElementSize = 1;
+				vertexViewDesc.m_Format = Render::FORMAT_UNKNOWN;
+				m_VertexBufferView[i] = device->CreateBufferView(vertexViewDesc, m_VertexBuffer[i]);
 
-			vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW_RW;
-			m_VertexBufferRWView = device->CreateBufferView(vertexViewDesc, m_VertexBuffer);
+				vertexViewDesc.m_Usage = Render::BUFFER_VIEW_USAGE_RAW_RW;
+				m_VertexBufferRWView[i] = device->CreateBufferView(vertexViewDesc, m_VertexBuffer[i]);
+
+				m_BLAS[i] = MakeRef<Render::BLAS>();
+			}
 		}
-
-		m_BLAS = MakeRef<Render::BLAS>();
 
 		// Material
 		{
@@ -262,7 +265,8 @@ namespace vkr::Graphics
 		data.m_PrevTransform = Mat44::Identity();
 		data.m_MaterialID = m_Terrain->m_TerrainMaterial->GatherMaterialData(renderData.m_MaterialDataBuffer);
 		//Fill up instance data with RT specific info
-		data.m_VertexBufferDescriptorIndex = m_Terrain->m_VertexBufferView->GetIndex();
+		const uint32_t bufferIndex = uint32_t(renderData.m_FrameIndex % Terrain::NUM_BUFFERS);
+		data.m_VertexBufferDescriptorIndex = m_Terrain->m_VertexBufferView[bufferIndex]->GetIndex();
 		data.m_VertexStride = m_Terrain->m_VertexLayout.GetStride();
 		data.m_VertexPositionByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_POSITION, 0);
 		data.m_VertexNormalByteOffset = m_Terrain->m_VertexLayout.GetByteOffset(Render::VertexAttribute::TYPE_NORMAL, 0);
@@ -276,7 +280,7 @@ namespace vkr::Graphics
 		renderData.m_InstanceData.insert(renderData.m_InstanceData.end(), genericdata, genericdata + sizeof(InstanceData));
 		//======================================
 		renderData.m_TotalInstanceCount++;
-		obj.m_VB = m_Terrain->m_VertexBuffer;
+		obj.m_VB = m_Terrain->m_VertexBuffer[bufferIndex];
 		obj.m_IB = m_Terrain->m_IndexBuffer;
 		obj.m_Topology = Render::PrimitiveTopology::PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 		obj.m_VertexLayout = m_Terrain->m_VertexLayout;
@@ -284,7 +288,7 @@ namespace vkr::Graphics
 		renderData.m_VisibleMeshes.push_back(obj);
 
 		Render::RaytracingInstanceDesc rtInstanceDesc = {};
-		rtInstanceDesc.m_BLAS = m_Terrain->m_BLAS;
+		rtInstanceDesc.m_BLAS = m_Terrain->m_BLAS[bufferIndex];
 		rtInstanceDesc.m_InstanceId = obj.m_InstanceDataIndex;
 		rtInstanceDesc.m_Transform = data.m_Transform;
 		rtInstanceDesc.m_HitGroupIndex = hitGroupLibrary.at(m_Terrain->m_TerrainMaterial->GetMaterial());
@@ -301,12 +305,13 @@ namespace vkr::Graphics
 		ViewRenderData& prepareData = view->GetPrepareData();
 		prepareData.m_TerrainData.TerrainHeightmap = m_Terrain->m_Heightmap;
 		prepareData.m_TerrainData.TerrainHeightmapView = m_Terrain->m_HeightmapView;
-		prepareData.m_TerrainData.TerrainVB = m_Terrain->m_VertexBuffer;
-		prepareData.m_TerrainData.TerrainVBView = m_Terrain->m_VertexBufferView;
-		prepareData.m_TerrainData.TerrainVBRWView = m_Terrain->m_VertexBufferRWView;
+		const uint32_t bufferIndex = uint32_t(prepareData.m_FrameIndex % Terrain::NUM_BUFFERS);
+		prepareData.m_TerrainData.TerrainVB = m_Terrain->m_VertexBuffer[bufferIndex];
+		prepareData.m_TerrainData.TerrainVBView = m_Terrain->m_VertexBufferView[bufferIndex];
+		prepareData.m_TerrainData.TerrainVBRWView = m_Terrain->m_VertexBufferRWView[bufferIndex];
 		prepareData.m_TerrainData.TerrainIB = m_Terrain->m_IndexBuffer;
 		prepareData.m_TerrainData.TerrainIBView = m_Terrain->m_IndexBufferView;
-		prepareData.m_TerrainData.TerrainBLAS = m_Terrain->m_BLAS;
+		prepareData.m_TerrainData.TerrainBLAS = m_Terrain->m_BLAS[bufferIndex];
 		prepareData.m_TerrainData.TerrainHeightScale = m_Terrain->m_HeightScale;
 		prepareData.m_TerrainData.TerrainHeightOffset = m_Terrain->m_HeightOffset;
 		prepareData.m_TerrainData.TerrainPresent = true;

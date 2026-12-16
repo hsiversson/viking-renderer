@@ -457,6 +457,12 @@ namespace vkr::Render
 		return blas;
 	}
 
+	void Device::InsertRaytracingBuildWait(const Fence& fence)
+	{
+		std::unique_lock<std::mutex> lock(m_RaytracingBuildQueueMutex);
+		m_RaytracingBuildContext->InsertWait(fence);
+	}
+
 	void Device::SetCurrentSwapChain(const Ref<SwapChain>& swapChain)
 	{
 		m_CurrentSwapChain = swapChain;

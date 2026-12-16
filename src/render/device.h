@@ -57,6 +57,7 @@ namespace vkr::Render
 
 		Ref<Buffer> CreateTLAS(uint32_t numRtInstanceDescs, RaytracingInstanceDesc* rtInstanceDescs);
 		Ref<Buffer> CreateBLAS(uint32_t numRtGeometryDescs, RaytracingGeometryDesc* rtGeometryDescs);
+		void InsertRaytracingBuildWait(const Fence& fence); // The next acceleration structure build waits for this fence on the build queue
 
 		void SetCurrentSwapChain(const Ref<SwapChain>& swapChain);
 		const Ref<SwapChain>& GetCurrentSwapChain() const;
