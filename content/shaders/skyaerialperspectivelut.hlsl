@@ -38,7 +38,8 @@ cbuffer Constants : register(b0)
     uint TransmittanceLUTTextureDescriptorIndex;
     uint MultiscatterLUTTextureDescriptorIndex;
     uint AerialPerspectiveTextureDescriptorIndex;
-    
+    float AerialPerspectiveViewDistanceScale;
+
 #if SEPARATE_MIE_RAYLEIGH_SCATTERING // Relevant only in conjuntion with volumetric cloud rendering
     uint CameraAerialPerspectiveVolumeMieOnlyUAV;
     uint CameraAerialPerspectiveVolumeRayOnlyUAV;
@@ -89,7 +90,7 @@ void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
     const float2 ndc = float2(UV.x * 2.0f - 1.0f, (1.0f - UV.y) * 2.0f - 1.0f);
     
     //Unproject pixel to get ray origin and direction
-    float4 clipPos = float4(ndc, 0.0f, 1.0f);
+    float4 clipPos = float4(ndc, 1.0f, 1.0f); // Reversed-Z: 1 is the near plane. The far plane (0) can be at infinity and give w = 0.
     float4 worldPos = mul(InvViewProjection, clipPos);
     worldPos /= worldPos.w;
     
@@ -227,7 +228,7 @@ void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
     const bool Ground = false;
     const float DeviceZ = FarDepthValue;
     const bool MieRayPhase = true;
-    const float AerialPespectiveViewDistanceScale = 1.0f; //TODO: Get from sky constants
+    const float AerialPespectiveViewDistanceScale = AerialPerspectiveViewDistanceScale;
     float3 LightDir0 = -AtmosphereLightDirection0.zxy;
     float3 LightDir1 = -AtmosphereLightDirection1.zxy;
     SingleScatteringResult ss = IntegrateSingleScatteredLuminance(

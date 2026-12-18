@@ -63,11 +63,11 @@ namespace vkr::Graphics
 
 		SkyLuminanceFactor = Vector3f(1.0f, 1.0f, 1.0f);
 		MultiScatteringFactor = 1.0f;
-		AerialPespectiveViewDistanceScale = 1.0f;
+		AerialPespectiveViewDistanceScale = 100.0f;
 		HeightFogContribution = 1.0f;
 		TransmittanceMinLightElevationAngle = -90.0f;
 		AerialPerspectiveStartDepth = 0.1f;
-		AerialPerspectiveVolumeDepth = 96.0f;
+		AerialPerspectiveVolumeDepth = 20;//96.0f;
 
 		TraceSampleCountScale = 1.0f;
 	}
@@ -251,8 +251,10 @@ namespace vkr::Graphics
 
 		prepareData.m_SkyData.FogShowFlagFactor = m_AtmosphereParams.EnableAerialPerspective ? 1.0 : 0.0f;
 		prepareData.m_SkyData.AerialPerspectiveStartDepthKm = m_AtmosphereParams.AerialPerspectiveStartDepth;
+		prepareData.m_SkyData.AerialPerspectiveVolumeDepthKm = m_AtmosphereParams.AerialPerspectiveVolumeDepth;
 		prepareData.m_SkyData.AerialPerspectiveLutSizeAndInvSize = Vector4f(AERIAL_PERSPECTIVE_TEXTURE_WIDTHHEIGHT, AERIAL_PERSPECTIVE_TEXTURE_WIDTHHEIGHT, 1.0f / AERIAL_PERSPECTIVE_TEXTURE_WIDTHHEIGHT, 1.0f / AERIAL_PERSPECTIVE_TEXTURE_WIDTHHEIGHT);
 		prepareData.m_SkyData.AerialPerspectiveLutDepthResolution = AERIAL_PERSPECTIVE_TEXTURE_DEPTH;
+		prepareData.m_SkyData.AerialPerspectiveViewDistanceScale = m_AtmosphereParams.AerialPespectiveViewDistanceScale;
 		// TODO: Add other sky related prepare data here
 	}
 
@@ -280,11 +282,10 @@ namespace vkr::Graphics
 		skyAerialPerspectiveLUTPSODesc.Compute.m_ComputeShader = m_SkyAerialPerspectiveLUTComputeShader.get();
 		m_SkyAerialPerspectiveLUTPSO = device->CreatePipelineState(skyAerialPerspectiveLUTPSODesc);
 
-// 		m_SkyAerialPerspectiveShader = device->CreateShader(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "shaders/skyaerialperspective.hlsl"), L"Main", vkr::Render::SHADER_STAGE_PIXEL);
-// 		Render::PipelineStateDesc skyAerialPerspectivePSODesc = Render::PipelineStateDesc(Render::PIPELINE_STATE_TYPE_DEFAULT);
-// 		skyAerialPerspectivePSODesc.Default.m_VertexShader = m_SkyAerialPerspectiveShader.get();
-// 		skyAerialPerspectivePSODesc.Default.m_PixelShader = m_SkyAerialPerspectiveShader.get();
-// 		m_SkyAerialPerspectivePSO = device->CreatePipelineState(skyAerialPerspectivePSODesc);
+		m_SkyAerialPerspectiveShader = device->CreateShader(SystemPaths::GetInContentDirectory(CONTENT_DIRECTORY_ENGINE, "shaders/skyaerialperspective.hlsl"), L"MainCS", vkr::Render::SHADER_STAGE_COMPUTE);
+		Render::PipelineStateDesc skyAerialPerspectivePSODesc = Render::PipelineStateDesc(Render::PIPELINE_STATE_TYPE_COMPUTE);
+		skyAerialPerspectivePSODesc.Compute.m_ComputeShader = m_SkyAerialPerspectiveShader.get();
+		m_SkyAerialPerspectivePSO = device->CreatePipelineState(skyAerialPerspectivePSODesc);
 
 		return true;
 	}
@@ -504,6 +505,7 @@ namespace vkr::Graphics
 			uint32_t TransmittanceLUTTextureDescriptorIndex;
 			uint32_t MultiscatterLUTTextureDescriptorIndex;
 			uint32_t AerialPerspectiveTextureDescriptorIndex;
+			float AerialPerspectiveViewDistanceScale;
 		};
 
 		AerialPerspectiveLUTConstantData aerialPerspectiveLUTConstantData;
@@ -524,6 +526,7 @@ namespace vkr::Graphics
 		aerialPerspectiveLUTConstantData.TransmittanceLUTTextureDescriptorIndex = renderTargets.m_SkyTransmittanceLUT.m_TextureView->GetIndex();
 		aerialPerspectiveLUTConstantData.MultiscatterLUTTextureDescriptorIndex = renderTargets.m_SkyMultiScatteringLUT.m_TextureView->GetIndex();
 		aerialPerspectiveLUTConstantData.AerialPerspectiveTextureDescriptorIndex = renderTargets.m_SkyAerialPerspectiveLUT.m_TextureViewRW->GetIndex();
+		aerialPerspectiveLUTConstantData.AerialPerspectiveViewDistanceScale = renderData.m_SkyData.AerialPerspectiveViewDistanceScale;
 
 		ctx->BindLocalConstantBuffer(sizeof(AerialPerspectiveLUTConstantData), &aerialPerspectiveLUTConstantData, 0);
 
@@ -537,7 +540,64 @@ namespace vkr::Graphics
 		Render::Context* ctx = Render::Context::GetCurrentContext();
 
 		VKR_CONTEXT_EVENT_FUNCTION(ctx);
+
+		if (!renderTargets.m_SkyAerialPerspectiveLUT.m_Texture)
+			return;
+
+		if (renderData.m_UpdateSkyLutEvent) //Wait until the LUTs are ready
+		{
+			ctx->InsertWait(*renderData.m_UpdateSkyLutEvent);
+		}
+
+		{
+			std::vector<Render::TextureBarrierDesc> barriers;
+
+			//Scene color is modified in place
+			Render::TextureBarrierDesc sceneBarrierDesc;
+			sceneBarrierDesc.m_Texture = renderTargets.m_SceneBuffer_RenderSize.m_Texture.get();
+			sceneBarrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
+			sceneBarrierDesc.m_TargetLayout = Render::RESOURCE_STATE_LAYOUT_WRITE;
+			sceneBarrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_WRITE_RESOURCE;
+			barriers.push_back(sceneBarrierDesc);
+
+			//The aerial perspective volume was written by the compute queue, read it now
+			Render::TextureBarrierDesc aerialBarrierDesc;
+			aerialBarrierDesc.m_Texture = renderTargets.m_SkyAerialPerspectiveLUT.m_Texture.get();
+			aerialBarrierDesc.m_TargetSync = Render::RESOURCE_STATE_SYNC_COMPUTE;
+			aerialBarrierDesc.m_TargetLayout = Render::RESOURCE_STATE_LAYOUT_READ;
+			aerialBarrierDesc.m_TargetAccess = Render::RESOURCE_STATE_ACCESS_READ_RESOURCE;
+			barriers.push_back(aerialBarrierDesc);
+
+			ctx->TextureBarrier(barriers.size(), barriers.data());
+		}
+
+		ctx->BindPipelineState(m_SkyAerialPerspectivePSO.get());
+
+		struct alignas(16) AerialPerspectiveApplyConstantData
+		{
+			uint32_t SceneTextureDescriptorIndex;
+			uint32_t DepthTextureDescriptorIndex;
+			uint32_t AerialPerspectiveTextureDescriptorIndex;
+			float AerialPerspectiveStartDepthKm;
+
+			float AerialPerspectiveVolumeDepthKm;
+			float AerialPerspectiveLutDepthResolution;
+			float WorldUnitsToKm;
+			uint32_t _pad;
+		};
+
+		AerialPerspectiveApplyConstantData data;
+		data.SceneTextureDescriptorIndex = renderTargets.m_SceneBuffer_RenderSize.m_TextureViewRW->GetIndex();
+		data.DepthTextureDescriptorIndex = renderTargets.m_DepthBuffer.m_TextureView->GetIndex();
+		data.AerialPerspectiveTextureDescriptorIndex = renderTargets.m_SkyAerialPerspectiveLUT.m_TextureView->GetIndex();
+		data.AerialPerspectiveStartDepthKm = renderData.m_SkyData.AerialPerspectiveStartDepthKm;
+		data.AerialPerspectiveVolumeDepthKm = renderData.m_SkyData.AerialPerspectiveVolumeDepthKm;
+		data.AerialPerspectiveLutDepthResolution = (float)renderData.m_SkyData.AerialPerspectiveLutDepthResolution;
+		data.WorldUnitsToKm = VkrUnitsToSkyUnits;
+		ctx->BindLocalConstantBuffer(sizeof(data), &data, 0);
+
+		ctx->DispatchThreads({ renderData.m_RenderSize.x, renderData.m_RenderSize.y, 1 });
 	}
-	
+
 
 }

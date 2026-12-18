@@ -144,6 +144,7 @@ namespace vkr::Graphics
 		float AerialPerspectiveStartDepthKm;
 		float AerialPerspectiveVolumeDepthKm;
 		float AerialPerspectiveLutDepthResolution;
+		float AerialPerspectiveViewDistanceScale;
 		Vector4f AerialPerspectiveLutSizeAndInvSize;
 	};
 
